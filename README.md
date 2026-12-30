@@ -7,10 +7,11 @@ Application web statique en français, conçue pour GitHub Pages et les écrans 
 - Ajouter, modifier et supprimer des dépenses récurrentes mensuelles, trimestrielles, semestrielles ou annuelles.
 - Lisser les dépenses sur le mois. Pour les dépenses communes, utiliser le partage 50/50 par défaut ou saisir votre part en euros ou en pourcentage.
 - Ajouter, modifier et supprimer les revenus reçus pour un mois donné.
+- Parcourir un calendrier mensuel avec les échéances récurrentes à leur date réelle.
 - Afficher le reste disponible, le taux d’épargne potentiel, la part personnelle et commune, et les totaux par catégorie.
 - Installer l’application comme PWA et servir les fichiers en cache pour un usage hors ligne après la première visite.
 
-Le calendrier et les analyses graphiques sont prévus dans les prochaines étapes. Les catégories sont fixes dans cette première tranche. Il n’y a pas d’export, d’import ni de synchronisation.
+Les analyses graphiques et l’ajout d’images aux dépenses sont prévus dans les prochaines étapes. Les catégories sont fixes dans cette première tranche. Il n’y a pas d’export, d’import ni de synchronisation.
 
 ## Lancer localement
 

@@ -86,6 +86,7 @@
     renderDashboard();
     renderExpenses();
     renderIncomes();
+    renderCalendar();
   }
 
   function renderDashboard() {
@@ -166,6 +167,54 @@
     return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(date);
   }
 
+  function calendarOccurrences(month) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const targetMonthIndex = year * 12 + monthNumber - 1;
+    return state.expenses.flatMap((expense) => {
+      if (!expense.dueDate) return [];
+      const anchor = new Date(`${expense.dueDate}T12:00:00`);
+      if (Number.isNaN(anchor.getTime())) return [];
+      const anchorMonthIndex = anchor.getFullYear() * 12 + anchor.getMonth();
+      const interval = frequencyDivisors[expense.frequency] || 1;
+      const monthDifference = targetMonthIndex - anchorMonthIndex;
+      if (monthDifference < 0 || monthDifference % interval !== 0) return [];
+      const lastDay = new Date(year, monthNumber, 0).getDate();
+      const day = Math.min(anchor.getDate(), lastDay);
+      const date = new Date(year, monthNumber - 1, day, 12);
+      return [{ expense, date, day, userAmount: actualShareAmount(expense) }];
+    }).sort((a, b) => a.day - b.day || a.expense.name.localeCompare(b.expense.name, 'fr'));
+  }
+
+  function renderCalendar() {
+    const month = $('#calendar-month').value;
+    if (!month) return;
+    const [year, monthNumber] = month.split('-').map(Number);
+    const firstDay = new Date(year, monthNumber - 1, 1, 12);
+    const daysInMonth = new Date(year, monthNumber, 0).getDate();
+    const leadingBlanks = (firstDay.getDay() + 6) % 7;
+    const events = calendarOccurrences(month);
+    const eventsByDay = new Map();
+    events.forEach((event) => eventsByDay.set(event.day, [...(eventsByDay.get(event.day) || []), event]));
+    const cells = [];
+    for (let blank = 0; blank < leadingBlanks; blank += 1) cells.push('<span class="calendar-empty" aria-hidden="true"></span>');
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const dayEvents = eventsByDay.get(day) || [];
+      const label = dayEvents.length
+        ? `${day} ${monthLabel(month)} : ${dayEvents.map((event) => `${event.expense.name}, ${money.format(event.userAmount)} pour vous`).join('; ')}`
+        : `${day} ${monthLabel(month)}`;
+      cells.push(`<div class="calendar-day${dayEvents.length ? ' has-events' : ''}" aria-label="${escapeHtml(label)}"><span class="calendar-day-number">${day}</span>${dayEvents.length ? `<span class="calendar-event-count">${dayEvents.length}</span>` : ''}</div>`);
+    }
+    $('#calendar-grid').innerHTML = cells.join('');
+    $('#agenda-month-title').textContent = monthLabel(month);
+    const totalForUser = events.reduce((sum, event) => sum + event.userAmount, 0);
+    $('#agenda-total').textContent = money.format(totalForUser);
+    $('#calendar-agenda').innerHTML = events.length ? events.map(({ expense, date, userAmount }) => {
+      const category = categoryFor(expense.category);
+      const sharedDetail = expense.shared ? `Votre part ${money.format(userAmount)} · conjoint ${money.format(amount(expense.amount) - userAmount)}` : 'Dépense personnelle';
+      return `<article class="data-row"><div class="data-main"><span class="calendar-date-badge"><strong>${date.getDate()}</strong><small>${new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(date).replace('.', '')}</small></span><span class="category-emoji">${category.icon}</span><div class="data-main-text"><p class="data-title">${escapeHtml(expense.name)}</p><p class="data-subtitle">${escapeHtml(category.name)} · ${sharedDetail}</p></div></div><div class="data-amount"><strong>${money.format(amount(expense.amount))}</strong><small>${expense.shared ? `${money.format(userAmount)} à votre charge` : 'à votre charge'}</small></div></article>`;
+    }).join('') : emptyState('▦', 'Aucune échéance ce mois-ci', 'Les dépenses sans date d’échéance ne sont pas affichées dans le calendrier.');
+  }
+
   function emptyState(icon, title, detail) {
     return `<div class="empty-state"><span aria-hidden="true">${icon}</span><strong>${title}</strong><p>${detail}</p></div>`;
   }
@@ -235,12 +284,16 @@
     const month = currentMonth();
     $('#dashboard-month').value = month;
     $('#income-month').value = month;
+    $('#calendar-month').value = month;
     $('#expense-category').innerHTML = categories.map((category) => `<option value="${category.id}">${category.icon} ${category.name}</option>`).join('');
     render();
 
     document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
     $('#dashboard-month').addEventListener('change', renderDashboard);
     $('#income-month').addEventListener('change', renderIncomes);
+    $('#calendar-month').addEventListener('change', renderCalendar);
+    $('#calendar-previous').addEventListener('click', () => moveCalendarMonth(-1));
+    $('#calendar-next').addEventListener('click', () => moveCalendarMonth(1));
     $('#add-expense-button').addEventListener('click', () => openExpense());
     $('#add-income-button').addEventListener('click', () => openIncome());
     $('#expense-shared').addEventListener('change', updateShareFields);
@@ -332,6 +385,13 @@
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
     }
+  }
+
+  function moveCalendarMonth(offset) {
+    const [year, month] = ($('#calendar-month').value || currentMonth()).split('-').map(Number);
+    const next = new Date(year, month - 1 + offset, 1, 12);
+    $('#calendar-month').value = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+    renderCalendar();
   }
 
   init();

@@ -131,8 +131,23 @@
         </section>
 
         <section class="page" id="calendar-page" aria-labelledby="calendar-title">
-          <div class="page-heading"><div><p class="eyebrow">À VENIR</p><h1 id="calendar-title">Calendrier</h1></div></div>
-          <section class="panel future-panel"><span class="future-icon" aria-hidden="true">▦</span><h2>Le calendrier arrive dans une prochaine étape</h2><p>Il affichera chaque échéance à sa date réelle, y compris les dépenses annuelles une fois par an.</p></section>
+          <div class="page-heading">
+            <div><p class="eyebrow">VOS PROCHAINES ÉCHÉANCES</p><h1 id="calendar-title">Calendrier</h1></div>
+            <div class="calendar-controls">
+              <button class="month-arrow" id="calendar-previous" aria-label="Mois précédent">‹</button>
+              <label class="month-control"><span class="sr-only">Mois du calendrier</span><input id="calendar-month" type="month" /></label>
+              <button class="month-arrow" id="calendar-next" aria-label="Mois suivant">›</button>
+            </div>
+          </div>
+          <p class="page-intro">Les échéances s’affichent à leur date réelle. Les dépenses annuelles apparaissent une fois par an.</p>
+          <section class="panel calendar-panel">
+            <div class="calendar-weekdays" aria-hidden="true"><span>Lun.</span><span>Mar.</span><span>Mer.</span><span>Jeu.</span><span>Ven.</span><span>Sam.</span><span>Dim.</span></div>
+            <div id="calendar-grid" class="calendar-grid" aria-label="Jours du mois"></div>
+          </section>
+          <section class="panel agenda-panel">
+            <div class="section-heading"><div><p class="eyebrow">ÉCHÉANCES DU MOIS</p><h2 id="agenda-month-title"></h2></div><div class="agenda-total-wrap"><span>Total pour vous</span><strong id="agenda-total" class="agenda-total">0 €</strong></div></div>
+            <div id="calendar-agenda" class="data-list"></div>
+          </section>
         </section>
 
         <section class="page" id="analysis-page" aria-labelledby="analysis-title">
