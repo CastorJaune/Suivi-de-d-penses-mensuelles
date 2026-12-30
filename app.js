@@ -36,10 +36,24 @@
   const monthlyShare = (expense) => {
     const total = monthlyTotal(expense);
     if (!expense.shared) return { personal: total, shared: 0, mine: total };
-    const share = expense.myShare === null || expense.myShare === undefined || expense.myShare === ''
-      ? amount(expense.amount) / 2
-      : Math.min(Math.max(0, amount(expense.myShare)), amount(expense.amount));
+    let share = amount(expense.amount) / 2;
+    if (expense.shareMode === 'percent' && expense.mySharePercent !== null && expense.mySharePercent !== undefined && expense.mySharePercent !== '') {
+      share = amount(expense.amount) * Math.min(Math.max(0, amount(expense.mySharePercent)), 100) / 100;
+    } else if (expense.myShare !== null && expense.myShare !== undefined && expense.myShare !== '') {
+      share = Math.min(Math.max(0, amount(expense.myShare)), amount(expense.amount));
+    }
     return { personal: 0, shared: total * share / (amount(expense.amount) || 1), mine: total * share / (amount(expense.amount) || 1) };
+  };
+
+  const actualShareAmount = (expense) => {
+    if (!expense.shared) return amount(expense.amount);
+    if (expense.shareMode === 'percent' && expense.mySharePercent !== null && expense.mySharePercent !== undefined && expense.mySharePercent !== '') {
+      return amount(expense.amount) * Math.min(Math.max(0, amount(expense.mySharePercent)), 100) / 100;
+    }
+    if (expense.myShare !== null && expense.myShare !== undefined && expense.myShare !== '') {
+      return Math.min(Math.max(0, amount(expense.myShare)), amount(expense.amount));
+    }
+    return amount(expense.amount) / 2;
   };
 
   function readState() {
@@ -130,10 +144,9 @@
       const category = categoryFor(expense.category);
       const monthly = monthlyShare(expense);
       const divisor = frequencyDivisors[expense.frequency] || 1;
+      const mine = actualShareAmount(expense);
       const shareLabel = expense.shared
-        ? (expense.myShare === null || expense.myShare === undefined || expense.myShare === ''
-          ? `50/50 · vous ${money.format(amount(expense.amount) / 2)} · conjoint ${money.format(amount(expense.amount) / 2)}`
-          : `Vous ${money.format(amount(expense.myShare))} · conjoint ${money.format(amount(expense.amount) - amount(expense.myShare))}`)
+        ? `${expense.shareMode === 'percent' && expense.mySharePercent !== null && expense.mySharePercent !== undefined && expense.mySharePercent !== '' ? `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(amount(expense.mySharePercent))} %` : (expense.myShare === null || expense.myShare === undefined || expense.myShare === '' ? '50/50' : 'Part personnalisée')} · vous ${money.format(mine)} · conjoint ${money.format(amount(expense.amount) - mine)}`
         : 'Personnelle';
       return `<article class="data-row"><div class="data-main"><span class="category-emoji">${category.icon}</span><div class="data-main-text"><p class="data-title">${escapeHtml(expense.name)}</p><p class="data-subtitle">${escapeHtml(category.name)} · ${frequencyLabels[expense.frequency] || 'mensuelle'} · ${shareLabel}<br>${dueLabel(expense.dueDate)}${expense.note ? ` · ${escapeHtml(expense.note)}` : ''}</p></div></div><div class="data-amount"><strong>${money.format(amount(expense.amount))}</strong><small>${money.format(amount(expense.amount) / divisor)} / mois total · ${money.format(monthly.mine)} pour vous</small></div><div class="row-actions"><button class="icon-button" data-edit-expense="${escapeHtml(expense.id)}" aria-label="Modifier ${escapeHtml(expense.name)}">✎</button><button class="icon-button" data-delete-expense="${escapeHtml(expense.id)}" aria-label="Supprimer ${escapeHtml(expense.name)}">×</button></div></article>`;
     }).join('') : emptyState('↘', 'Aucune dépense pour le moment', 'Ajoutez vos dépenses récurrentes pour construire votre budget.');
@@ -170,9 +183,22 @@
     $('#expense-due-date').value = expense?.dueDate || '';
     $('#expense-note').value = expense?.note || '';
     $('#expense-shared').checked = Boolean(expense?.shared);
-    $('#expense-my-share').value = expense?.myShare ?? '';
-    $('#my-share-field').hidden = !$('#expense-shared').checked;
+    $('#expense-share-mode').value = expense?.shareMode || 'amount';
+    $('#expense-share-value').value = expense?.shareMode === 'percent' ? (expense?.mySharePercent ?? '') : (expense?.myShare ?? '');
+    updateShareFields();
     $('#expense-dialog').showModal();
+  }
+
+  function updateShareFields() {
+    const shared = $('#expense-shared').checked;
+    const mode = $('#expense-share-mode').value;
+    $('#share-details').hidden = !shared;
+    $('#share-value-field').hidden = !shared;
+    const input = $('#expense-share-value');
+    $('#share-value-field').firstChild.textContent = mode === 'percent' ? 'Votre part (%)' : 'Votre part (€)';
+    input.max = mode === 'percent' ? '100' : ($('#expense-amount').value || '');
+    input.setAttribute('aria-label', mode === 'percent' ? 'Votre part en pourcentage' : 'Votre part en euros');
+    input.step = mode === 'percent' ? '0.01' : '0.01';
   }
 
   function openIncome(income = null) {
@@ -217,20 +243,26 @@
     $('#income-month').addEventListener('change', renderIncomes);
     $('#add-expense-button').addEventListener('click', () => openExpense());
     $('#add-income-button').addEventListener('click', () => openIncome());
-    $('#expense-shared').addEventListener('change', (event) => { $('#my-share-field').hidden = !event.target.checked; });
+    $('#expense-shared').addEventListener('change', updateShareFields);
+    $('#expense-share-mode').addEventListener('change', () => {
+      $('#expense-share-value').value = '';
+      updateShareFields();
+    });
+    $('#expense-amount').addEventListener('input', updateShareFields);
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => $(`#${button.dataset.close}`).close()));
 
     $('#expense-form').addEventListener('submit', (event) => {
       event.preventDefault();
       const expenseAmount = Number($('#expense-amount').value);
-      const rawShare = $('#expense-my-share').value.trim();
-      const myShare = rawShare === '' ? null : Number(rawShare);
+      const shareMode = $('#expense-share-mode').value;
+      const rawShare = $('#expense-share-value').value.trim();
+      const shareValue = rawShare === '' ? null : Number(rawShare);
       if (!$('#expense-name').value.trim() || !Number.isFinite(expenseAmount) || expenseAmount <= 0) {
         $('#expense-error').textContent = 'Saisissez un nom et un montant supérieur à 0 €.';
         return;
       }
-      if ($('#expense-shared').checked && myShare !== null && (!Number.isFinite(myShare) || myShare < 0 || myShare > expenseAmount)) {
-        $('#expense-error').textContent = 'Votre part doit être comprise entre 0 € et le montant total.';
+      if ($('#expense-shared').checked && shareValue !== null && (!Number.isFinite(shareValue) || shareValue < 0 || shareValue > (shareMode === 'percent' ? 100 : expenseAmount))) {
+        $('#expense-error').textContent = shareMode === 'percent' ? 'Votre part doit être comprise entre 0 % et 100 %.' : 'Votre part doit être comprise entre 0 € et le montant total.';
         return;
       }
       const id = $('#expense-id').value || crypto.randomUUID();
@@ -238,7 +270,10 @@
         id, name: $('#expense-name').value.trim(), amount: expenseAmount,
         frequency: $('#expense-frequency').value, category: $('#expense-category').value,
         dueDate: $('#expense-due-date').value, note: $('#expense-note').value.trim(),
-        shared: $('#expense-shared').checked, myShare: $('#expense-shared').checked ? myShare : null
+        shared: $('#expense-shared').checked,
+        shareMode,
+        myShare: $('#expense-shared').checked && shareMode === 'amount' ? shareValue : null,
+        mySharePercent: $('#expense-shared').checked && shareMode === 'percent' ? shareValue : null
       };
       const index = state.expenses.findIndex((item) => item.id === id);
       if (index >= 0) state.expenses[index] = expense;

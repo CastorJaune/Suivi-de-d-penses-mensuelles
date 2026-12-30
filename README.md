@@ -5,7 +5,7 @@ Application web statique en français, conçue pour GitHub Pages et les écrans 
 ## Première tranche
 
 - Ajouter, modifier et supprimer des dépenses récurrentes mensuelles, trimestrielles, semestrielles ou annuelles.
-- Lisser les dépenses sur le mois. Pour les dépenses communes, utiliser le partage 50/50 par défaut ou une part personnelle saisie en euros.
+- Lisser les dépenses sur le mois. Pour les dépenses communes, utiliser le partage 50/50 par défaut ou saisir votre part en euros ou en pourcentage.
 - Ajouter, modifier et supprimer les revenus reçus pour un mois donné.
 - Afficher le reste disponible, le taux d’épargne potentiel, la part personnelle et commune, et les totaux par catégorie.
 - Installer l’application comme PWA et servir les fichiers en cache pour un usage hors ligne après la première visite.

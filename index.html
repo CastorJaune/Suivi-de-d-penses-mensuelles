@@ -20,6 +20,14 @@
         <span class="local-badge"><span></span> Enregistré sur cet appareil</span>
       </header>
 
+      <nav class="primary-nav" aria-label="Navigation principale">
+        <button class="nav-item active" data-page="dashboard" aria-current="page"><span aria-hidden="true">⌂</span><small>Accueil</small></button>
+        <button class="nav-item" data-page="expenses"><span aria-hidden="true">↘</span><small>Dépenses</small></button>
+        <button class="nav-item" data-page="income"><span aria-hidden="true">↗</span><small>Revenus</small></button>
+        <button class="nav-item" data-page="calendar"><span aria-hidden="true">▦</span><small>Calendrier</small></button>
+        <button class="nav-item" data-page="analysis"><span aria-hidden="true">◔</span><small>Analyses</small></button>
+      </nav>
+
       <main id="main-content">
         <section class="page active" id="dashboard-page" aria-labelledby="page-title">
           <div class="page-heading">
@@ -133,13 +141,6 @@
         </section>
       </main>
 
-      <nav class="bottom-nav" aria-label="Navigation principale">
-        <button class="nav-item active" data-page="dashboard" aria-current="page"><span aria-hidden="true">⌂</span><small>Accueil</small></button>
-        <button class="nav-item" data-page="expenses"><span aria-hidden="true">↘</span><small>Dépenses</small></button>
-        <button class="nav-item" data-page="income"><span aria-hidden="true">↗</span><small>Revenus</small></button>
-        <button class="nav-item" data-page="calendar"><span aria-hidden="true">▦</span><small>Calendrier</small></button>
-        <button class="nav-item" data-page="analysis"><span aria-hidden="true">◔</span><small>Analyses</small></button>
-      </nav>
     </div>
 
     <dialog id="expense-dialog" class="edit-dialog">
@@ -158,7 +159,10 @@
         <label class="field">Note (facultative)<textarea id="expense-note" rows="2" maxlength="240" placeholder="Une précision utile…"></textarea></label>
         <div class="shared-fieldset">
           <label class="toggle-row"><span><strong>Dépense commune</strong><small>Répartition à 50/50 par défaut</small></span><input id="expense-shared" type="checkbox" /><span class="toggle" aria-hidden="true"></span></label>
-          <label class="field" id="my-share-field" hidden>Votre part (€)<input id="expense-my-share" type="number" min="0" step="0.01" inputmode="decimal" /><small>Laissez vide pour une répartition à 50/50.</small></label>
+          <div id="share-details" hidden>
+            <label class="field share-mode-field">Saisir ma part en<select id="expense-share-mode"><option value="amount">euros (€)</option><option value="percent">pourcentage (%)</option></select></label>
+            <label class="field" id="share-value-field">Votre part (€)<input id="expense-share-value" type="number" min="0" step="0.01" inputmode="decimal" /><small>Laissez vide pour une répartition à 50/50.</small></label>
+          </div>
         </div>
         <p class="form-error" id="expense-error" role="alert"></p>
         <div class="dialog-actions"><button type="button" class="secondary-button" data-close="expense-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer</button></div>
