@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f3" />
+    <meta name="description" content="Votre budget personnel, simplement." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>Mon budget</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#dashboard" aria-label="Mon budget, accueil">
+          <span class="brand-mark" aria-hidden="true">€</span>
+          <span>Mon budget</span>
+        </a>
+        <span class="local-badge"><span></span> Enregistré sur cet appareil</span>
+      </header>
+
+      <main id="main-content">
+        <section class="page active" id="dashboard-page" aria-labelledby="page-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">VOTRE SITUATION</p>
+              <h1 id="page-title">Tableau de bord</h1>
+            </div>
+            <label class="month-control">
+              <span class="sr-only">Mois affiché</span>
+              <input id="dashboard-month" type="month" />
+            </label>
+          </div>
+
+          <section class="hero-card" aria-live="polite">
+            <div>
+              <p class="hero-label">Reste disponible ce mois</p>
+              <p class="hero-value" id="remaining-value">0 €</p>
+              <p class="hero-note" id="savings-rate">Après vos dépenses mensuelles lissées</p>
+            </div>
+            <div class="hero-icon" aria-hidden="true">↗</div>
+          </section>
+
+          <div class="stat-grid">
+            <article class="stat-card">
+              <span class="stat-icon income-icon" aria-hidden="true">↑</span>
+              <p class="stat-label">Revenus du mois</p>
+              <p class="stat-value" id="income-total">0 €</p>
+              <p class="stat-detail" id="income-count">Aucun revenu saisi</p>
+            </article>
+            <article class="stat-card">
+              <span class="stat-icon expense-icon" aria-hidden="true">↓</span>
+              <p class="stat-label">Dépenses mensuelles</p>
+              <p class="stat-value" id="expense-total">0 €</p>
+              <p class="stat-detail" id="expense-count">Votre part incluse</p>
+            </article>
+          </div>
+
+          <div class="dashboard-columns">
+            <section class="panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">CE QUI ENTRE</p>
+                  <h2>Revenus du mois</h2>
+                </div>
+                <button class="text-button" data-page="income">Gérer <span aria-hidden="true">→</span></button>
+              </div>
+              <div id="dashboard-income-list" class="compact-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">CE QUI SORT</p>
+                  <h2>Par catégorie</h2>
+                </div>
+                <button class="text-button" data-page="expenses">Dépenses <span aria-hidden="true">→</span></button>
+              </div>
+              <div id="category-breakdown" class="category-breakdown"></div>
+            </section>
+          </div>
+
+          <section class="panel split-panel">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">VOTRE BUDGET</p>
+                <h2>Répartition des dépenses</h2>
+              </div>
+            </div>
+            <div class="split-summary">
+              <div><span class="legend-dot personal-dot"></span><span>Personnelles</span><strong id="personal-total">0 €</strong></div>
+              <div><span class="legend-dot shared-dot"></span><span>Votre part des dépenses communes</span><strong id="shared-total">0 €</strong></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="page" id="expenses-page" aria-labelledby="expenses-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">BUDGET RÉCURRENT</p><h1 id="expenses-title">Dépenses</h1></div>
+            <button class="primary-button" id="add-expense-button"><span aria-hidden="true">＋</span> Ajouter</button>
+          </div>
+          <p class="page-intro">Les montants annuels et périodiques sont lissés sur le mois. Pour une dépense commune, seule votre part entre dans votre budget.</p>
+          <section class="panel list-panel">
+            <div class="list-summary"><span id="expense-list-count">0 dépense</span><strong id="expense-list-monthly">0 € / mois</strong></div>
+            <div id="expense-list" class="data-list"></div>
+          </section>
+        </section>
+
+        <section class="page" id="income-page" aria-labelledby="income-title">
+          <div class="page-heading">
+            <div><p class="eyebrow">SAISIE MENSUELLE</p><h1 id="income-title">Revenus</h1></div>
+            <button class="primary-button" id="add-income-button"><span aria-hidden="true">＋</span> Ajouter</button>
+          </div>
+          <div class="income-month-row">
+            <p>Les primes peuvent être incluses dans le salaire du mois.</p>
+            <label class="month-control"><span class="sr-only">Mois des revenus</span><input id="income-month" type="month" /></label>
+          </div>
+          <section class="panel list-panel">
+            <div class="list-summary"><span id="income-list-count">0 source</span><strong id="income-list-total">0 €</strong></div>
+            <div id="income-list" class="data-list"></div>
+          </section>
+        </section>
+
+        <section class="page" id="calendar-page" aria-labelledby="calendar-title">
+          <div class="page-heading"><div><p class="eyebrow">À VENIR</p><h1 id="calendar-title">Calendrier</h1></div></div>
+          <section class="panel future-panel"><span class="future-icon" aria-hidden="true">▦</span><h2>Le calendrier arrive dans une prochaine étape</h2><p>Il affichera chaque échéance à sa date réelle, y compris les dépenses annuelles une fois par an.</p></section>
+        </section>
+
+        <section class="page" id="analysis-page" aria-labelledby="analysis-title">
+          <div class="page-heading"><div><p class="eyebrow">VOTRE BUDGET EN UN COUP D’ŒIL</p><h1 id="analysis-title">Analyses</h1></div></div>
+          <section class="panel future-panel"><span class="future-icon" aria-hidden="true">◔</span><h2>Les analyses graphiques viendront ensuite</h2><p>La première version présente déjà une répartition simple de vos dépenses par catégorie sur le tableau de bord.</p></section>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" aria-label="Navigation principale">
+        <button class="nav-item active" data-page="dashboard" aria-current="page"><span aria-hidden="true">⌂</span><small>Accueil</small></button>
+        <button class="nav-item" data-page="expenses"><span aria-hidden="true">↘</span><small>Dépenses</small></button>
+        <button class="nav-item" data-page="income"><span aria-hidden="true">↗</span><small>Revenus</small></button>
+        <button class="nav-item" data-page="calendar"><span aria-hidden="true">▦</span><small>Calendrier</small></button>
+        <button class="nav-item" data-page="analysis"><span aria-hidden="true">◔</span><small>Analyses</small></button>
+      </nav>
+    </div>
+
+    <dialog id="expense-dialog" class="edit-dialog">
+      <form id="expense-form" novalidate>
+        <div class="dialog-heading"><div><p class="eyebrow">DÉPENSE RÉCURRENTE</p><h2 id="expense-dialog-title">Ajouter une dépense</h2></div><button type="button" class="close-button" data-close="expense-dialog" aria-label="Fermer">×</button></div>
+        <input type="hidden" id="expense-id" />
+        <label class="field">Nom<input id="expense-name" maxlength="80" placeholder="Ex. Assurance habitation" required /></label>
+        <div class="form-row">
+          <label class="field">Montant total (€)<input id="expense-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required /></label>
+          <label class="field">Fréquence<select id="expense-frequency"><option value="monthly">Mensuelle</option><option value="quarterly">Trimestrielle</option><option value="semiannual">Semestrielle</option><option value="annual">Annuelle</option></select></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Catégorie<select id="expense-category"></select></label>
+          <label class="field">Prochaine échéance<input id="expense-due-date" type="date" /></label>
+        </div>
+        <label class="field">Note (facultative)<textarea id="expense-note" rows="2" maxlength="240" placeholder="Une précision utile…"></textarea></label>
+        <div class="shared-fieldset">
+          <label class="toggle-row"><span><strong>Dépense commune</strong><small>Répartition à 50/50 par défaut</small></span><input id="expense-shared" type="checkbox" /><span class="toggle" aria-hidden="true"></span></label>
+          <label class="field" id="my-share-field" hidden>Votre part (€)<input id="expense-my-share" type="number" min="0" step="0.01" inputmode="decimal" /><small>Laissez vide pour une répartition à 50/50.</small></label>
+        </div>
+        <p class="form-error" id="expense-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" class="secondary-button" data-close="expense-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="income-dialog" class="edit-dialog">
+      <form id="income-form" novalidate>
+        <div class="dialog-heading"><div><p class="eyebrow">REVENU DU MOIS</p><h2 id="income-dialog-title">Ajouter un revenu</h2></div><button type="button" class="close-button" data-close="income-dialog" aria-label="Fermer">×</button></div>
+        <input type="hidden" id="income-id" />
+        <label class="field">Nom<input id="income-name" maxlength="80" placeholder="Ex. Salaire" required /></label>
+        <label class="field">Montant reçu (€)<input id="income-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required /></label>
+        <label class="field">Note (facultative)<textarea id="income-note" rows="2" maxlength="240" placeholder="Ex. prime incluse"></textarea></label>
+        <p class="form-error" id="income-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" class="secondary-button" data-close="income-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer</button></div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js" defer></script>
+  </body>
+</html>

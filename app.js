@@ -1,0 +1,303 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'mon-budget-data-v1';
+  const categories = [
+    { id: 'logement', name: 'Logement', icon: '⌂' },
+    { id: 'charges', name: 'Charges', icon: '⌁' },
+    { id: 'assurances', name: 'Assurances', icon: '◇' },
+    { id: 'transport', name: 'Transport / Automobile', icon: '↗' },
+    { id: 'alimentation', name: 'Alimentation', icon: '♧' },
+    { id: 'abonnements', name: 'Abonnements / Streaming', icon: '▷' },
+    { id: 'telephonie', name: 'Téléphonie', icon: '⌕' },
+    { id: 'loisirs', name: 'Loisirs / Sorties', icon: '✳' },
+    { id: 'shopping', name: 'Shopping', icon: '◇' },
+    { id: 'sante', name: 'Santé', icon: '+' },
+    { id: 'voyages', name: 'Voyages', icon: '✈' },
+    { id: 'impots', name: 'Impôts / Administratif', icon: '▤' },
+    { id: 'autres', name: 'Autres', icon: '•' }
+  ];
+  const frequencyLabels = { monthly: 'mensuelle', quarterly: 'trimestrielle', semiannual: 'semestrielle', annual: 'annuelle' };
+  const frequencyDivisors = { monthly: 1, quarterly: 3, semiannual: 6, annual: 12 };
+  const money = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+  const dateFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const state = readState();
+  let toastTimer;
+
+  const $ = (selector) => document.querySelector(selector);
+  const currentMonth = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  };
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const categoryFor = (id) => categories.find((category) => category.id === id) || categories[categories.length - 1];
+  const amount = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+  const monthlyTotal = (expense) => amount(expense.amount) / (frequencyDivisors[expense.frequency] || 1);
+  const monthlyShare = (expense) => {
+    const total = monthlyTotal(expense);
+    if (!expense.shared) return { personal: total, shared: 0, mine: total };
+    const share = expense.myShare === null || expense.myShare === undefined || expense.myShare === ''
+      ? amount(expense.amount) / 2
+      : Math.min(Math.max(0, amount(expense.myShare)), amount(expense.amount));
+    return { personal: 0, shared: total * share / (amount(expense.amount) || 1), mine: total * share / (amount(expense.amount) || 1) };
+  };
+
+  function readState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return {
+        expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
+        incomes: Array.isArray(saved.incomes) ? saved.incomes : []
+      };
+    } catch (error) {
+      return { expenses: [], incomes: [] };
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch (error) {
+      showToast('Enregistrement impossible sur cet appareil.');
+      return false;
+    }
+  }
+
+  function selectedMonth() {
+    return $('#dashboard-month').value || currentMonth();
+  }
+
+  function render() {
+    renderDashboard();
+    renderExpenses();
+    renderIncomes();
+  }
+
+  function renderDashboard() {
+    const month = selectedMonth();
+    const incomes = state.incomes.filter((income) => income.month === month);
+    const incomeTotal = incomes.reduce((sum, income) => sum + amount(income.amount), 0);
+    let personal = 0;
+    let shared = 0;
+    const byCategory = new Map();
+    state.expenses.forEach((expense) => {
+      const parts = monthlyShare(expense);
+      personal += parts.personal;
+      shared += parts.shared;
+      const category = categoryFor(expense.category);
+      byCategory.set(category.id, (byCategory.get(category.id) || 0) + parts.mine);
+    });
+    const expensesTotal = personal + shared;
+    const remaining = incomeTotal - expensesTotal;
+    $('#income-total').textContent = money.format(incomeTotal);
+    $('#income-count').textContent = `${incomes.length} ${incomes.length === 1 ? 'source saisie' : 'sources saisies'}`;
+    $('#expense-total').textContent = money.format(expensesTotal);
+    $('#expense-count').textContent = `${state.expenses.length} ${state.expenses.length === 1 ? 'dépense récurrente' : 'dépenses récurrentes'}`;
+    $('#remaining-value').textContent = money.format(remaining);
+    $('#remaining-value').classList.toggle('negative', remaining < 0);
+    $('#savings-rate').textContent = incomeTotal > 0
+      ? `Capacité d’épargne potentielle : ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(remaining / incomeTotal * 100)} % des revenus`
+      : 'Saisissez vos revenus pour calculer votre capacité d’épargne';
+    $('#personal-total').textContent = money.format(personal);
+    $('#shared-total').textContent = money.format(shared);
+    $('#dashboard-income-list').innerHTML = incomes.length
+      ? incomes.map((income) => `<div class="compact-row"><span class="compact-left"><span class="category-emoji">↑</span><span class="compact-name">${escapeHtml(income.name)}</span></span><strong>${money.format(amount(income.amount))}</strong></div>`).join('')
+      : '<div class="empty-inline">Aucun revenu saisi pour ce mois.</div>';
+    const items = [...byCategory.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+    const max = items.length ? items[0][1] : 1;
+    $('#category-breakdown').innerHTML = items.length
+      ? items.map(([id, value]) => {
+        const category = categoryFor(id);
+        return `<div class="category-row"><span class="category-emoji">${category.icon}</span><div class="category-info"><div class="category-info-top"><span>${escapeHtml(category.name)}</span><strong>${money.format(value)}</strong></div><div class="category-track"><span style="width:${Math.max(3, value / max * 100)}%"></span></div></div><span></span></div>`;
+      }).join('')
+      : '<div class="empty-inline">Ajoutez une dépense pour voir la répartition.</div>';
+  }
+
+  function dueLabel(dateValue) {
+    if (!dateValue) return 'Échéance non renseignée';
+    const date = new Date(`${dateValue}T12:00:00`);
+    if (Number.isNaN(date.getTime())) return 'Échéance non renseignée';
+    return `Prochaine échéance : ${dateFormatter.format(date)}`;
+  }
+
+  function renderExpenses() {
+    const items = [...state.expenses].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const total = items.reduce((sum, expense) => sum + monthlyShare(expense).mine, 0);
+    $('#expense-list-count').textContent = `${items.length} ${items.length === 1 ? 'dépense' : 'dépenses'}`;
+    $('#expense-list-monthly').textContent = `${money.format(total)} / mois`;
+    $('#expense-list').innerHTML = items.length ? items.map((expense) => {
+      const category = categoryFor(expense.category);
+      const monthly = monthlyShare(expense);
+      const divisor = frequencyDivisors[expense.frequency] || 1;
+      const shareLabel = expense.shared
+        ? (expense.myShare === null || expense.myShare === undefined || expense.myShare === ''
+          ? `50/50 · vous ${money.format(amount(expense.amount) / 2)} · conjoint ${money.format(amount(expense.amount) / 2)}`
+          : `Vous ${money.format(amount(expense.myShare))} · conjoint ${money.format(amount(expense.amount) - amount(expense.myShare))}`)
+        : 'Personnelle';
+      return `<article class="data-row"><div class="data-main"><span class="category-emoji">${category.icon}</span><div class="data-main-text"><p class="data-title">${escapeHtml(expense.name)}</p><p class="data-subtitle">${escapeHtml(category.name)} · ${frequencyLabels[expense.frequency] || 'mensuelle'} · ${shareLabel}<br>${dueLabel(expense.dueDate)}${expense.note ? ` · ${escapeHtml(expense.note)}` : ''}</p></div></div><div class="data-amount"><strong>${money.format(amount(expense.amount))}</strong><small>${money.format(amount(expense.amount) / divisor)} / mois total · ${money.format(monthly.mine)} pour vous</small></div><div class="row-actions"><button class="icon-button" data-edit-expense="${escapeHtml(expense.id)}" aria-label="Modifier ${escapeHtml(expense.name)}">✎</button><button class="icon-button" data-delete-expense="${escapeHtml(expense.id)}" aria-label="Supprimer ${escapeHtml(expense.name)}">×</button></div></article>`;
+    }).join('') : emptyState('↘', 'Aucune dépense pour le moment', 'Ajoutez vos dépenses récurrentes pour construire votre budget.');
+  }
+
+  function renderIncomes() {
+    const month = $('#income-month').value || currentMonth();
+    const items = state.incomes.filter((income) => income.month === month).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const total = items.reduce((sum, income) => sum + amount(income.amount), 0);
+    $('#income-list-count').textContent = `${items.length} ${items.length === 1 ? 'source' : 'sources'}`;
+    $('#income-list-total').textContent = money.format(total);
+    $('#income-list').innerHTML = items.length ? items.map((income) => `<article class="data-row"><div class="data-main"><span class="category-emoji income-icon">↑</span><div class="data-main-text"><p class="data-title">${escapeHtml(income.name)}</p><p class="data-subtitle">Revenu saisi pour ${monthLabel(month)}${income.note ? ` · ${escapeHtml(income.note)}` : ''}</p></div></div><div class="data-amount"><strong>${money.format(amount(income.amount))}</strong><small>ce mois</small></div><div class="row-actions"><button class="icon-button" data-edit-income="${escapeHtml(income.id)}" aria-label="Modifier ${escapeHtml(income.name)}">✎</button><button class="icon-button" data-delete-income="${escapeHtml(income.id)}" aria-label="Supprimer ${escapeHtml(income.name)}">×</button></div></article>`).join('') : emptyState('↗', 'Aucun revenu saisi pour ce mois', 'Saisissez votre salaire et les autres revenus reçus ce mois-ci.');
+  }
+
+  function monthLabel(month) {
+    const date = new Date(`${month}-01T12:00:00`);
+    return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(date);
+  }
+
+  function emptyState(icon, title, detail) {
+    return `<div class="empty-state"><span aria-hidden="true">${icon}</span><strong>${title}</strong><p>${detail}</p></div>`;
+  }
+
+  function openExpense(expense = null) {
+    const form = $('#expense-form');
+    form.reset();
+    $('#expense-error').textContent = '';
+    $('#expense-dialog-title').textContent = expense ? 'Modifier la dépense' : 'Ajouter une dépense';
+    $('#expense-id').value = expense?.id || '';
+    $('#expense-name').value = expense?.name || '';
+    $('#expense-amount').value = expense?.amount ?? '';
+    $('#expense-frequency').value = expense?.frequency || 'monthly';
+    $('#expense-category').value = expense?.category || 'autres';
+    $('#expense-due-date').value = expense?.dueDate || '';
+    $('#expense-note').value = expense?.note || '';
+    $('#expense-shared').checked = Boolean(expense?.shared);
+    $('#expense-my-share').value = expense?.myShare ?? '';
+    $('#my-share-field').hidden = !$('#expense-shared').checked;
+    $('#expense-dialog').showModal();
+  }
+
+  function openIncome(income = null) {
+    $('#income-form').reset();
+    $('#income-error').textContent = '';
+    $('#income-dialog-title').textContent = income ? 'Modifier le revenu' : 'Ajouter un revenu';
+    $('#income-id').value = income?.id || '';
+    $('#income-name').value = income?.name || '';
+    $('#income-amount').value = income?.amount ?? '';
+    $('#income-note').value = income?.note || '';
+    $('#income-dialog').showModal();
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2300);
+  }
+
+  function navigate(page) {
+    document.querySelectorAll('.page').forEach((section) => section.classList.toggle('active', section.id === `${page}-page`));
+    document.querySelectorAll('.nav-item').forEach((button) => {
+      const active = button.dataset.page === page;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function init() {
+    const month = currentMonth();
+    $('#dashboard-month').value = month;
+    $('#income-month').value = month;
+    $('#expense-category').innerHTML = categories.map((category) => `<option value="${category.id}">${category.icon} ${category.name}</option>`).join('');
+    render();
+
+    document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
+    $('#dashboard-month').addEventListener('change', renderDashboard);
+    $('#income-month').addEventListener('change', renderIncomes);
+    $('#add-expense-button').addEventListener('click', () => openExpense());
+    $('#add-income-button').addEventListener('click', () => openIncome());
+    $('#expense-shared').addEventListener('change', (event) => { $('#my-share-field').hidden = !event.target.checked; });
+    document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => $(`#${button.dataset.close}`).close()));
+
+    $('#expense-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const expenseAmount = Number($('#expense-amount').value);
+      const rawShare = $('#expense-my-share').value.trim();
+      const myShare = rawShare === '' ? null : Number(rawShare);
+      if (!$('#expense-name').value.trim() || !Number.isFinite(expenseAmount) || expenseAmount <= 0) {
+        $('#expense-error').textContent = 'Saisissez un nom et un montant supérieur à 0 €.';
+        return;
+      }
+      if ($('#expense-shared').checked && myShare !== null && (!Number.isFinite(myShare) || myShare < 0 || myShare > expenseAmount)) {
+        $('#expense-error').textContent = 'Votre part doit être comprise entre 0 € et le montant total.';
+        return;
+      }
+      const id = $('#expense-id').value || crypto.randomUUID();
+      const expense = {
+        id, name: $('#expense-name').value.trim(), amount: expenseAmount,
+        frequency: $('#expense-frequency').value, category: $('#expense-category').value,
+        dueDate: $('#expense-due-date').value, note: $('#expense-note').value.trim(),
+        shared: $('#expense-shared').checked, myShare: $('#expense-shared').checked ? myShare : null
+      };
+      const index = state.expenses.findIndex((item) => item.id === id);
+      if (index >= 0) state.expenses[index] = expense;
+      else state.expenses.push(expense);
+      if (saveState()) {
+        $('#expense-dialog').close();
+        render();
+        showToast(index >= 0 ? 'Dépense modifiée' : 'Dépense ajoutée');
+      }
+    });
+
+    $('#income-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const incomeAmount = Number($('#income-amount').value);
+      if (!$('#income-name').value.trim() || !Number.isFinite(incomeAmount) || incomeAmount <= 0) {
+        $('#income-error').textContent = 'Saisissez un nom et un montant supérieur à 0 €.';
+        return;
+      }
+      const id = $('#income-id').value || crypto.randomUUID();
+      const income = { id, name: $('#income-name').value.trim(), amount: incomeAmount, month: $('#income-month').value || currentMonth(), note: $('#income-note').value.trim() };
+      const index = state.incomes.findIndex((item) => item.id === id);
+      if (index >= 0) state.incomes[index] = income;
+      else state.incomes.push(income);
+      if (saveState()) {
+        $('#income-dialog').close();
+        render();
+        showToast(index >= 0 ? 'Revenu modifié' : 'Revenu ajouté');
+      }
+    });
+
+    $('#expense-list').addEventListener('click', (event) => {
+      const edit = event.target.closest('[data-edit-expense]');
+      const remove = event.target.closest('[data-delete-expense]');
+      if (edit) openExpense(state.expenses.find((item) => item.id === edit.dataset.editExpense));
+      if (remove) {
+        const item = state.expenses.find((expense) => expense.id === remove.dataset.deleteExpense);
+        if (item && window.confirm(`Supprimer « ${item.name} » ?`)) {
+          state.expenses = state.expenses.filter((expense) => expense.id !== item.id);
+          if (saveState()) { render(); showToast('Dépense supprimée'); }
+        }
+      }
+    });
+    $('#income-list').addEventListener('click', (event) => {
+      const edit = event.target.closest('[data-edit-income]');
+      const remove = event.target.closest('[data-delete-income]');
+      if (edit) openIncome(state.incomes.find((item) => item.id === edit.dataset.editIncome));
+      if (remove) {
+        const item = state.incomes.find((income) => income.id === remove.dataset.deleteIncome);
+        if (item && window.confirm(`Supprimer « ${item.name} » pour ${monthLabel(item.month)} ?`)) {
+          state.incomes = state.incomes.filter((income) => income.id !== item.id);
+          if (saveState()) { render(); showToast('Revenu supprimé'); }
+        }
+      }
+    });
+
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  }
+
+  init();
+})();

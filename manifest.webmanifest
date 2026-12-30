@@ -1,0 +1,14 @@
+{
+  "name": "Mon budget personnel",
+  "short_name": "Mon budget",
+  "description": "Suivi personnel des revenus et dépenses récurrentes",
+  "lang": "fr-FR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#f6f7f3",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
