@@ -11,7 +11,7 @@ Application web statique en français, conçue pour GitHub Pages et les écrans 
 - Afficher le reste disponible, le taux d’épargne potentiel, la part personnelle et commune, et les totaux par catégorie.
 - Installer l’application comme PWA et servir les fichiers en cache pour un usage hors ligne après la première visite.
 
-Les analyses graphiques et l’ajout d’images aux dépenses sont prévus dans les prochaines étapes. Les catégories sont fixes dans cette première tranche. Il n’y a pas d’export, d’import ni de synchronisation.
+Le calendrier et les analyses graphiques sont disponibles. Les images des dépenses sont stockées dans IndexedDB sur cet appareil. La gestion des catégories personnalisées est prévue ensuite. Il n’y a pas d’export, d’import ni de synchronisation.
 
 ## Lancer localement
 
@@ -23,6 +23,6 @@ Dans les réglages du dépôt GitHub, ouvrir **Pages**, choisir **Deploy from a 
 
 ## Données et confidentialité
 
-Les montants sont écrits par `app.js` dans `localStorage` sous la clé `mon-budget-data-v1`. Ils ne sont pas envoyés par l’application vers un serveur. Ils sont propres à ce navigateur et à cette adresse de site ; ils ne se synchronisent pas entre appareils. Effacer les données du site dans le navigateur les supprimera. Ne pas utiliser le navigateur privé pour des données que l’on souhaite conserver.
+Les montants sont écrits par `app.js` dans `localStorage` sous la clé `mon-budget-data-v1`. Les images sont stockées localement dans IndexedDB. Elles ne sont pas envoyées par l’application vers un serveur. Ces données sont propres à ce navigateur et à cette adresse de site ; elles ne se synchronisent pas entre appareils. Effacer les données du site dans le navigateur les supprimera. Ne pas utiliser le navigateur privé pour des données que l’on souhaite conserver.
 
 L’application utilise des polices système et ne charge pas de bibliothèque, police ou service externe.

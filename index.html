@@ -152,7 +152,28 @@
 
         <section class="page" id="analysis-page" aria-labelledby="analysis-title">
           <div class="page-heading"><div><p class="eyebrow">VOTRE BUDGET EN UN COUP D’ŒIL</p><h1 id="analysis-title">Analyses</h1></div></div>
-          <section class="panel future-panel"><span class="future-icon" aria-hidden="true">◔</span><h2>Les analyses graphiques viendront ensuite</h2><p>La première version présente déjà une répartition simple de vos dépenses par catégorie sur le tableau de bord.</p></section>
+          <p class="page-intro">Les dépenses affichées sont vos dépenses récurrentes lissées, y compris votre part des dépenses communes.</p>
+          <div class="analysis-grid">
+            <section class="panel analysis-card">
+              <div class="section-heading"><div><p class="eyebrow">OÙ PART VOTRE ARGENT</p><h2>Dépenses par catégorie</h2></div></div>
+              <div class="donut-layout"><div id="analysis-donut" class="analysis-donut"><div class="donut-hole"><small>Total mensuel</small><strong id="analysis-expense-total">0 €</strong></div></div><div id="analysis-category-legend" class="analysis-legend"></div></div>
+            </section>
+            <section class="panel analysis-card">
+              <div class="section-heading"><div><p class="eyebrow">MOIS PAR MOIS</p><h2>Revenus et dépenses</h2></div></div>
+              <div class="chart-legend"><span><i class="income-swatch"></i>Revenus saisis</span><span><i class="expense-swatch"></i>Dépenses lissées</span></div>
+              <p class="chart-explainer">Les dépenses correspondent au budget récurrent actuel, les revenus au montant saisi pour chaque mois.</p>
+              <div id="monthly-flow-chart" class="monthly-flow-chart"></div>
+            </section>
+            <section class="panel analysis-card">
+              <div class="section-heading"><div><p class="eyebrow">TENDANCE</p><h2>Reste disponible potentiel</h2></div></div>
+              <p class="chart-explainer">Calculé avec les revenus saisis chaque mois et les dépenses récurrentes actuelles.</p>
+              <div id="savings-chart" class="savings-chart"></div>
+            </section>
+            <section class="panel analysis-card">
+              <div class="section-heading"><div><p class="eyebrow">VOTRE PART</p><h2>Dépenses personnelles et communes</h2></div></div>
+              <div id="personal-shared-analysis" class="personal-shared-analysis"></div>
+            </section>
+          </div>
         </section>
       </main>
 
@@ -172,6 +193,8 @@
           <label class="field">Prochaine échéance<input id="expense-due-date" type="date" /></label>
         </div>
         <label class="field">Note (facultative)<textarea id="expense-note" rows="2" maxlength="240" placeholder="Une précision utile…"></textarea></label>
+        <label class="field">Images associées<input id="expense-images" type="file" accept="image/*" multiple /><small>Choisis des photos depuis ton téléphone ou prends-en une si le navigateur le propose.</small></label>
+        <div id="expense-image-previews" class="expense-image-previews" aria-live="polite"></div>
         <div class="shared-fieldset">
           <label class="toggle-row"><span><strong>Dépense commune</strong><small>Répartition à 50/50 par défaut</small></span><input id="expense-shared" type="checkbox" /><span class="toggle" aria-hidden="true"></span></label>
           <div id="share-details" hidden>
@@ -182,6 +205,11 @@
         <p class="form-error" id="expense-error" role="alert"></p>
         <div class="dialog-actions"><button type="button" class="secondary-button" data-close="expense-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer</button></div>
       </form>
+    </dialog>
+
+    <dialog id="image-view-dialog" class="image-view-dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PHOTOS ASSOCIÉES</p><h2 id="image-view-title">Images de la dépense</h2></div><button type="button" class="close-button" data-close="image-view-dialog" aria-label="Fermer">×</button></div>
+      <div id="image-view-content" class="image-view-content"></div>
     </dialog>
 
     <dialog id="income-dialog" class="edit-dialog">

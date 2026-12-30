@@ -23,6 +23,10 @@
   const dateFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   const state = readState();
   let toastTimer;
+  let imageDbPromise;
+  let expenseImageDraft = [];
+  let draftObjectUrls = [];
+  let viewerObjectUrls = [];
 
   const $ = (selector) => document.querySelector(selector);
   const currentMonth = () => {
@@ -44,6 +48,51 @@
     }
     return { personal: 0, shared: total * share / (amount(expense.amount) || 1), mine: total * share / (amount(expense.amount) || 1) };
   };
+
+  function imageDatabase() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB indisponible'));
+    if (imageDbPromise) return imageDbPromise;
+    imageDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open('mon-budget-images', 1);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains('images')) database.createObjectStore('images', { keyPath: 'id' });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Ouverture du stockage des images impossible'));
+    });
+    return imageDbPromise;
+  }
+
+  async function getStoredImage(id) {
+    const database = await imageDatabase();
+    return new Promise((resolve, reject) => {
+      const request = database.transaction('images', 'readonly').objectStore('images').get(id);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('Lecture de l’image impossible'));
+    });
+  }
+
+  async function putStoredImage(image, expenseId) {
+    const database = await imageDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction('images', 'readwrite');
+      transaction.objectStore('images').put({ id: image.id, expenseId, fileName: image.fileName, mimeType: image.mimeType, blob: image.blob });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Enregistrement de l’image impossible'));
+      transaction.onabort = () => reject(transaction.error || new Error('Enregistrement de l’image annulé'));
+    });
+  }
+
+  async function deleteStoredImage(id) {
+    const database = await imageDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction('images', 'readwrite');
+      transaction.objectStore('images').delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Suppression de l’image impossible'));
+    });
+  }
 
   const actualShareAmount = (expense) => {
     if (!expense.shared) return amount(expense.amount);
@@ -87,6 +136,7 @@
     renderExpenses();
     renderIncomes();
     renderCalendar();
+    renderAnalysis();
   }
 
   function renderDashboard() {
@@ -146,10 +196,11 @@
       const monthly = monthlyShare(expense);
       const divisor = frequencyDivisors[expense.frequency] || 1;
       const mine = actualShareAmount(expense);
+      const imageCount = Array.isArray(expense.imageIds) ? expense.imageIds.length : 0;
       const shareLabel = expense.shared
         ? `${expense.shareMode === 'percent' && expense.mySharePercent !== null && expense.mySharePercent !== undefined && expense.mySharePercent !== '' ? `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(amount(expense.mySharePercent))} %` : (expense.myShare === null || expense.myShare === undefined || expense.myShare === '' ? '50/50' : 'Part personnalisée')} · vous ${money.format(mine)} · conjoint ${money.format(amount(expense.amount) - mine)}`
         : 'Personnelle';
-      return `<article class="data-row"><div class="data-main"><span class="category-emoji">${category.icon}</span><div class="data-main-text"><p class="data-title">${escapeHtml(expense.name)}</p><p class="data-subtitle">${escapeHtml(category.name)} · ${frequencyLabels[expense.frequency] || 'mensuelle'} · ${shareLabel}<br>${dueLabel(expense.dueDate)}${expense.note ? ` · ${escapeHtml(expense.note)}` : ''}</p></div></div><div class="data-amount"><strong>${money.format(amount(expense.amount))}</strong><small>${money.format(amount(expense.amount) / divisor)} / mois total · ${money.format(monthly.mine)} pour vous</small></div><div class="row-actions"><button class="icon-button" data-edit-expense="${escapeHtml(expense.id)}" aria-label="Modifier ${escapeHtml(expense.name)}">✎</button><button class="icon-button" data-delete-expense="${escapeHtml(expense.id)}" aria-label="Supprimer ${escapeHtml(expense.name)}">×</button></div></article>`;
+      return `<article class="data-row"><div class="data-main"><span class="category-emoji">${category.icon}</span><div class="data-main-text"><p class="data-title">${escapeHtml(expense.name)}</p><p class="data-subtitle">${escapeHtml(category.name)} · ${frequencyLabels[expense.frequency] || 'mensuelle'} · ${shareLabel}<br>${dueLabel(expense.dueDate)}${expense.note ? ` · ${escapeHtml(expense.note)}` : ''}</p></div></div><div class="data-amount"><strong>${money.format(amount(expense.amount))}</strong><small>${money.format(amount(expense.amount) / divisor)} / mois total · ${money.format(monthly.mine)} pour vous</small></div><div class="row-actions">${imageCount ? `<button class="icon-button image-list-button" data-view-images="${escapeHtml(expense.id)}" aria-label="Voir ${imageCount} image${imageCount === 1 ? '' : 's'} pour ${escapeHtml(expense.name)}">▧<small>${imageCount}</small></button>` : ''}<button class="icon-button" data-edit-expense="${escapeHtml(expense.id)}" aria-label="Modifier ${escapeHtml(expense.name)}">✎</button><button class="icon-button" data-delete-expense="${escapeHtml(expense.id)}" aria-label="Supprimer ${escapeHtml(expense.name)}">×</button></div></article>`;
     }).join('') : emptyState('↘', 'Aucune dépense pour le moment', 'Ajoutez vos dépenses récurrentes pour construire votre budget.');
   }
 
@@ -165,6 +216,89 @@
   function monthLabel(month) {
     const date = new Date(`${month}-01T12:00:00`);
     return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(date);
+  }
+
+  function analysisMonths(count = 6) {
+    const now = new Date();
+    const months = [];
+    for (let offset = count - 1; offset >= 0; offset -= 1) {
+      const date = new Date(now.getFullYear(), now.getMonth() - offset, 1, 12);
+      months.push(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
+    }
+    return months;
+  }
+
+  function renderAnalysis() {
+    const palette = ['#367653', '#719c70', '#a8bd87', '#d2ad67', '#d9885e', '#b96b5d', '#a47a9d', '#798fb0', '#5d9c9b', '#92a7a1', '#c2a8d1', '#bb8d63', '#9da37c'];
+    const categoryTotals = new Map();
+    let personal = 0;
+    let shared = 0;
+    state.expenses.forEach((expense) => {
+      const parts = monthlyShare(expense);
+      personal += parts.personal;
+      shared += parts.shared;
+      categoryTotals.set(expense.category, (categoryTotals.get(expense.category) || 0) + parts.mine);
+    });
+    const expensesTotal = personal + shared;
+    $('#analysis-expense-total').textContent = money.format(expensesTotal);
+    const categoriesUsed = [...categoryTotals.entries()].filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+    if (categoriesUsed.length) {
+      let start = 0;
+      const segments = categoriesUsed.map(([id, value], index) => {
+        const end = start + value / expensesTotal * 100;
+        const segment = `${palette[index % palette.length]} ${start.toFixed(2)}% ${end.toFixed(2)}%`;
+        start = end;
+        return segment;
+      });
+      $('#analysis-donut').style.background = `conic-gradient(${segments.join(', ')})`;
+      $('#analysis-category-legend').innerHTML = categoriesUsed.map(([id, value], index) => {
+        const category = categoryFor(id);
+        const percent = value / expensesTotal * 100;
+        return `<div class="analysis-legend-row"><span class="analysis-legend-color" style="background:${palette[index % palette.length]}"></span><span class="analysis-legend-name">${escapeHtml(category.name)}</span><strong>${money.format(value)}</strong><small>${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(percent)} %</small></div>`;
+      }).join('');
+    } else {
+      $('#analysis-donut').style.background = 'conic-gradient(#e9ede8 0 100%)';
+      $('#analysis-category-legend').innerHTML = '<div class="empty-inline">Ajoutez des dépenses pour voir la répartition.</div>';
+    }
+
+    const monthlyExpenses = expensesTotal;
+    const months = analysisMonths();
+    const monthlyData = months.map((month) => ({
+      month,
+      income: state.incomes.filter((income) => income.month === month).reduce((sum, income) => sum + amount(income.amount), 0),
+      expenses: monthlyExpenses
+    })).map((entry) => ({ ...entry, remaining: entry.income - entry.expenses }));
+    const maxFlow = Math.max(1, ...monthlyData.flatMap((entry) => [entry.income, entry.expenses]));
+    $('#monthly-flow-chart').innerHTML = monthlyData.map((entry) => {
+      const incomeHeight = entry.income ? Math.max(3, entry.income / maxFlow * 100) : 0;
+      const expenseHeight = entry.expenses ? Math.max(3, entry.expenses / maxFlow * 100) : 0;
+      const shortMonth = new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(`${entry.month}-01T12:00:00`)).replace('.', '');
+      return `<div class="flow-month"><div class="flow-bars"><span class="flow-bar income-bar" style="height:${incomeHeight}%" title="Revenus : ${money.format(entry.income)}"></span><span class="flow-bar expense-bar" style="height:${expenseHeight}%" title="Dépenses : ${money.format(entry.expenses)}"></span></div><small>${shortMonth}</small></div>`;
+    }).join('');
+
+    const values = monthlyData.map((entry) => entry.remaining);
+    const minimum = Math.min(0, ...values);
+    const maximum = Math.max(0, ...values);
+    const range = maximum - minimum || 1;
+    const points = values.map((value, index) => {
+      const x = 26 + index * 108;
+      const y = 144 - (value - minimum) / range * 118;
+      return { x, y, value };
+    });
+    const zeroY = 144 - (0 - minimum) / range * 118;
+    const pointString = points.map((point) => `${point.x},${point.y}`).join(' ');
+    const savingsLabels = monthlyData.map((entry) => {
+      const shortMonth = new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(`${entry.month}-01T12:00:00`)).replace('.', '');
+      return `<div><small>${shortMonth}</small><strong>${money.format(entry.remaining)}</strong></div>`;
+    }).join('');
+    $('#savings-chart').innerHTML = `<svg class="savings-line" viewBox="0 0 600 165" role="img" aria-label="Évolution mensuelle du reste disponible potentiel"><line class="chart-zero-line" x1="14" x2="586" y1="${zeroY}" y2="${zeroY}" /><polyline class="chart-line" points="${pointString}" />${points.map((point, index) => `<circle class="chart-point${point.value < 0 ? ' below-zero' : ''}" cx="${point.x}" cy="${point.y}" r="4"><title>${money.format(point.value)}</title></circle>`).join('')}</svg><div class="savings-labels">${savingsLabels}</div>`;
+
+    const combined = personal + shared;
+    const personalPercent = combined ? personal / combined * 100 : 0;
+    const sharedPercent = combined ? shared / combined * 100 : 0;
+    $('#personal-shared-analysis').innerHTML = combined
+      ? `<div class="comparison-total">${money.format(combined)} <span>par mois</span></div><div class="comparison-track"><span class="comparison-personal" style="width:${personalPercent}%"></span><span class="comparison-shared" style="width:${sharedPercent}%"></span></div><div class="comparison-legend"><div><span class="legend-dot personal-dot"></span><span>Personnelles</span><strong>${money.format(personal)}</strong><small>${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(personalPercent)} %</small></div><div><span class="legend-dot shared-dot"></span><span>Votre part des dépenses communes</span><strong>${money.format(shared)}</strong><small>${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(sharedPercent)} %</small></div></div>`
+      : '<div class="empty-inline">Ajoutez des dépenses pour comparer votre budget personnel et votre part commune.</div>';
   }
 
   function calendarOccurrences(month) {
@@ -219,9 +353,11 @@
     return `<div class="empty-state"><span aria-hidden="true">${icon}</span><strong>${title}</strong><p>${detail}</p></div>`;
   }
 
-  function openExpense(expense = null) {
+  async function openExpense(expense = null) {
     const form = $('#expense-form');
     form.reset();
+    expenseImageDraft = [];
+    renderExpenseImagePreviews();
     $('#expense-error').textContent = '';
     $('#expense-dialog-title').textContent = expense ? 'Modifier la dépense' : 'Ajouter une dépense';
     $('#expense-id').value = expense?.id || '';
@@ -235,7 +371,54 @@
     $('#expense-share-mode').value = expense?.shareMode || 'amount';
     $('#expense-share-value').value = expense?.shareMode === 'percent' ? (expense?.mySharePercent ?? '') : (expense?.myShare ?? '');
     updateShareFields();
+    if (expense && Array.isArray(expense.imageIds)) {
+      try {
+        const storedImages = await Promise.all(expense.imageIds.map((id) => getStoredImage(id)));
+        expenseImageDraft = storedImages.filter(Boolean).map((image) => ({ ...image, isNew: false, removed: false }));
+      } catch (error) {
+        showToast('Lecture des images impossible.');
+      }
+    }
+    renderExpenseImagePreviews();
     $('#expense-dialog').showModal();
+  }
+
+  function renderExpenseImagePreviews() {
+    draftObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    draftObjectUrls = [];
+    const activeImages = expenseImageDraft.filter((image) => !image.removed);
+    $('#expense-image-previews').innerHTML = activeImages.map((image) => {
+      const url = URL.createObjectURL(image.blob);
+      draftObjectUrls.push(url);
+      return `<figure class="expense-image-preview"><img src="${url}" alt="Aperçu de ${escapeHtml(image.fileName || 'image jointe')}" /><figcaption><span>${escapeHtml(image.fileName || 'Image jointe')}</span><button type="button" class="icon-button" data-remove-expense-image="${escapeHtml(image.id)}" aria-label="Retirer cette image">×</button></figcaption></figure>`;
+    }).join('');
+  }
+
+  function clearExpenseImageDraft() {
+    draftObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    draftObjectUrls = [];
+    expenseImageDraft = [];
+    const preview = $('#expense-image-previews');
+    if (preview) preview.innerHTML = '';
+  }
+
+  async function viewExpenseImages(expense) {
+    const ids = Array.isArray(expense.imageIds) ? expense.imageIds : [];
+    if (!ids.length) return;
+    viewerObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    viewerObjectUrls = [];
+    try {
+      const images = (await Promise.all(ids.map((id) => getStoredImage(id)))).filter(Boolean);
+      $('#image-view-title').textContent = expense.name;
+      $('#image-view-content').innerHTML = images.map((image) => {
+        const url = URL.createObjectURL(image.blob);
+        viewerObjectUrls.push(url);
+        return `<figure class="expense-image-full"><img src="${url}" alt="${escapeHtml(image.fileName || `Image de ${expense.name}`)}" /><figcaption>${escapeHtml(image.fileName || 'Image jointe')}</figcaption></figure>`;
+      }).join('') || '<p class="empty-inline">Les images associées sont introuvables sur cet appareil.</p>';
+      $('#image-view-dialog').showModal();
+    } catch (error) {
+      showToast('Ouverture des images impossible.');
+    }
   }
 
   function updateShareFields() {
@@ -302,9 +485,30 @@
       updateShareFields();
     });
     $('#expense-amount').addEventListener('input', updateShareFields);
+    $('#expense-images').addEventListener('change', (event) => {
+      const files = Array.from(event.target.files || []);
+      const images = files.filter((file) => file.type.startsWith('image/'));
+      if (images.length !== files.length) showToast('Seuls les fichiers image sont acceptés.');
+      images.forEach((file) => expenseImageDraft.push({ id: crypto.randomUUID(), fileName: file.name, mimeType: file.type, blob: file, isNew: true, removed: false }));
+      event.target.value = '';
+      renderExpenseImagePreviews();
+    });
+    $('#expense-image-previews').addEventListener('click', (event) => {
+      const remove = event.target.closest('[data-remove-expense-image]');
+      if (!remove) return;
+      const image = expenseImageDraft.find((item) => item.id === remove.dataset.removeExpenseImage);
+      if (image) image.removed = true;
+      renderExpenseImagePreviews();
+    });
+    $('#expense-dialog').addEventListener('close', clearExpenseImageDraft);
+    $('#image-view-dialog').addEventListener('close', () => {
+      viewerObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+      viewerObjectUrls = [];
+      $('#image-view-content').innerHTML = '';
+    });
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => $(`#${button.dataset.close}`).close()));
 
-    $('#expense-form').addEventListener('submit', (event) => {
+    $('#expense-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const expenseAmount = Number($('#expense-amount').value);
       const shareMode = $('#expense-share-mode').value;
@@ -319,6 +523,17 @@
         return;
       }
       const id = $('#expense-id').value || crypto.randomUUID();
+      const previous = state.expenses.find((item) => item.id === id);
+      const retainedImages = expenseImageDraft.filter((image) => !image.removed);
+      const newImages = retainedImages.filter((image) => image.isNew);
+      const removedImageIds = expenseImageDraft.filter((image) => image.removed && !image.isNew).map((image) => image.id);
+      try {
+        await Promise.all(newImages.map((image) => putStoredImage(image, id)));
+      } catch (error) {
+        await Promise.all(newImages.map((image) => deleteStoredImage(image.id).catch(() => {})));
+        $('#expense-error').textContent = 'Enregistrement des images impossible. Réessaie avec moins d’images ou des fichiers plus petits.';
+        return;
+      }
       const expense = {
         id, name: $('#expense-name').value.trim(), amount: expenseAmount,
         frequency: $('#expense-frequency').value, category: $('#expense-category').value,
@@ -326,15 +541,21 @@
         shared: $('#expense-shared').checked,
         shareMode,
         myShare: $('#expense-shared').checked && shareMode === 'amount' ? shareValue : null,
-        mySharePercent: $('#expense-shared').checked && shareMode === 'percent' ? shareValue : null
+        mySharePercent: $('#expense-shared').checked && shareMode === 'percent' ? shareValue : null,
+        imageIds: retainedImages.map((image) => image.id)
       };
       const index = state.expenses.findIndex((item) => item.id === id);
       if (index >= 0) state.expenses[index] = expense;
       else state.expenses.push(expense);
       if (saveState()) {
+        await Promise.all(removedImageIds.map((imageId) => deleteStoredImage(imageId).catch(() => showToast('Une image supprimée n’a pas pu être effacée du stockage.'))));
         $('#expense-dialog').close();
         render();
         showToast(index >= 0 ? 'Dépense modifiée' : 'Dépense ajoutée');
+      } else {
+        if (previous) state.expenses[state.expenses.findIndex((item) => item.id === id)] = previous;
+        else state.expenses = state.expenses.filter((item) => item.id !== id);
+        await Promise.all(newImages.map((image) => deleteStoredImage(image.id).catch(() => {})));
       }
     });
 
@@ -358,14 +579,23 @@
     });
 
     $('#expense-list').addEventListener('click', (event) => {
+      const view = event.target.closest('[data-view-images]');
       const edit = event.target.closest('[data-edit-expense]');
       const remove = event.target.closest('[data-delete-expense]');
+      if (view) {
+        const item = state.expenses.find((expense) => expense.id === view.dataset.viewImages);
+        if (item) viewExpenseImages(item);
+      }
       if (edit) openExpense(state.expenses.find((item) => item.id === edit.dataset.editExpense));
       if (remove) {
         const item = state.expenses.find((expense) => expense.id === remove.dataset.deleteExpense);
         if (item && window.confirm(`Supprimer « ${item.name} » ?`)) {
           state.expenses = state.expenses.filter((expense) => expense.id !== item.id);
-          if (saveState()) { render(); showToast('Dépense supprimée'); }
+          if (saveState()) {
+            Promise.all((item.imageIds || []).map((imageId) => deleteStoredImage(imageId).catch(() => {})));
+            render();
+            showToast('Dépense supprimée');
+          }
         }
       }
     });
